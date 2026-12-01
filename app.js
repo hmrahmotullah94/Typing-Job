@@ -1,152 +1,91 @@
-// Typing Job Pro PWA Engine
-// Made by Rahmotullah
+(() => {
+    // অফলাইনে unhandled promise বা নেটওয়ার্ক এররে অ্যাপ আটকে যাওয়া রোধ করা
+    window.addEventListener('unhandledrejection', (event) => {
+        if (!navigator.onLine) {
+            event.preventDefault();
+        }
+    });
 
-
-const CACHE_NAME = "typing-job-pro-v9";
-
-
-const FILES_TO_CACHE = [
-
-    "./",
-    "./index.html",
-    "./manifest.json",
-    "./app.js",
-    "./offline.html",
-
-    // Font
-    "https://cdn.jsdelivr.net/gh/p90/font-nikosh@master/Nikosh.ttf",
-    "https://cdn.jsdelivr.net/gh/atulkumarsingh/fonts@master/SolaimanLipi.ttf"
-
-];
-
-
-// Install
-
-self.addEventListener("install", event => {
-
-    event.waitUntil(
-
-        caches.open(CACHE_NAME)
-
-        .then(cache => {
-
-            return cache.addAll(FILES_TO_CACHE);
-
-        })
-
-    );
-
-    self.skipWaiting();
-
-});
-
-
-
-// Activate
-
-self.addEventListener("activate", event=>{
-
-
-    event.waitUntil(
-
-        caches.keys().then(keys=>{
-
-            return Promise.all(
-
-                keys.map(key=>{
-
-                    if(key !== CACHE_NAME){
-
-                        return caches.delete(key);
-
-                    }
-
-                })
-
-            )
-
-        })
-
-    );
-
-
-    self.clients.claim();
-
-
-});
-
-
-
-
-// Fetch Offline Support
-
-
-self.addEventListener("fetch", event=>{
-
-
-    event.respondWith(
-
-        caches.match(event.request)
-
-        .then(response=>{
-
-
-            if(response){
-
-                return response;
-
-            }
-
-
-            return fetch(event.request)
-
-            .catch(()=>{
-
-
-                return caches.match("./offline.html");
-
-
+    // নিরাপদ fetch হেল্পার: অফলাইনে থাকলে নেটওয়ার্ক না খুঁজে সাথে সাথে সাড়া দেয়
+    window.rahSafeFetch = async function (input, init = {}) {
+        if (!navigator.onLine) {
+            return new Response(JSON.stringify({ offline: true }), {
+                status: 503,
+                headers: { 'Content-Type': 'application/json' }
             });
+        }
+        try {
+            return await fetch(input, init);
+        } catch (_) {
+            return new Response(JSON.stringify({ offline: true }), {
+                status: 503,
+                headers: { 'Content-Type': 'application/json' }
+            });
+        }
+    };
+})();
 
 
-        })
 
-    );
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+    });
+}
+
+let deferredPrompt = null;
+const pwaBar = document.getElementById('pwaBar');
+const installButton = document.getElementById('installButton');
+const pwaStatus = document.getElementById('pwaStatus');
 
 
+
+
+function isStandalone() {
+    return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+}
+if (isStandalone() && pwaBar) {
+    pwaBar.hidden = true;
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    if (pwaBar && !isStandalone()) {
+        pwaBar.hidden = false;
+    }
+
+    
+
+   
+  
+    
 });
 
 
 
 
-// Register Service Worker
+
+if (installButton) {
+    installButton.addEventListener('click', async () => {
+        if (!deferredPrompt) return;
+        installButton.disabled = true;
+        deferredPrompt.prompt();
+        const { outcome } = await deferredPrompt.userChoice;
+        deferredPrompt = null;
+        if (outcome === 'accepted' && pwaBar) {
+            pwaBar.hidden = true;
+        }
+        installButton.disabled = false;
+    });
+}
 
 
-if("serviceWorker" in navigator){
-
-
-window.addEventListener("load",()=>{
-
-
-navigator.serviceWorker.register("app.js")
-
-.then(()=>{
-
-console.log(
-"Typing Job Pro PWA Ready"
-);
-
-})
-
-
-.catch(err=>{
-
-console.log(err);
-
+window.addEventListener('appinstalled', () => {
+    deferredPrompt = null;
+    if (pwaBar) pwaBar.hidden = true;
 });
 
-
-});
-
-
+if (pwaStatus && /iPhone|iPad|iPod/.test(navigator.userAgent) && !isStandalone()) {
+    pwaStatus.textContent = 'আইফোনে ইনস্টল করতে শেয়ার বাটন থেকে "Add to Home Screen" বেছে নিন';
 }
